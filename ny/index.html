@@ -5,11 +5,11 @@
 <title>MAGIC REPUBLIC</title>
 <!--
 	Экран загрузки (sv_loadingurl), новогодняя версия 28.11.2026.
-	Решение владельца: картинки в исходном качестве, никакого текста и наложений поверх них.
-	Есть только смена слайдов и тонкая полоска прогресса по нижнему краю (без текста).
+	Решение владельца: картинки в исходном качестве, поверх них ничего нет (без текста и без полоски снизу).
+	Есть только смена слайдов.
 	Картинки: _build_ny_slides.py (копия исходников без пересжатия). Прошлая версия: ../index.html (корень, лор-слайды прода).
 	Совместимость: ES5, абсолютная вёрстка, -webkit- (движок GMod старый).
-	Проверка без игры: index.html?demo=1 (имитация хуков), index.html?shot=0..3 (кадр без анимаций).
+	Проверка без игры: index.html?shot=0..3 (кадр без анимаций).
 -->
 <style>
 	html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #070A10; }
@@ -22,17 +22,6 @@
 		-webkit-transition: opacity 1.4s ease; transition: opacity 1.4s ease;
 	}
 	.slide.on { opacity: 1; z-index: 1; }
-
-	/* Прогресс файлов: тонкая полоска по самому краю, без подложки и текста */
-	.fill {
-		position: absolute; left: 0; bottom: 0; height: 4px; width: 0; z-index: 5;
-		background: #FF7A00;
-		-webkit-transition: width 0.5s ease; transition: width 0.5s ease;
-	}
-	/* пока движок не прислал число файлов: бегущий отрезок */
-	.fill.wait { width: 18%; -webkit-animation: run 2.2s ease-in-out infinite; animation: run 2.2s ease-in-out infinite; }
-	@-webkit-keyframes run { from { left: -18%; } to { left: 100%; } }
-	@keyframes run { from { left: -18%; } to { left: 100%; } }
 </style>
 </head>
 <body>
@@ -41,7 +30,6 @@
 	<div class="slide" data-src="img/snowball.jpg?v=ny2"></div>
 	<div class="slide" data-src="img/snowman.jpg?v=ny2"></div>
 	<div class="slide" data-src="img/chimney.jpg?v=ny2"></div>
-	<div class="fill wait" id="fill"></div>
 
 <script>
 	/* GMod loadingurl: setInterval часто спит, поэтому крутим ещё и из колбэков движка. */
@@ -85,23 +73,11 @@
 		}
 	}
 
-	var filesTotal = 0, filesNeeded = -1;
-	function renderFill() {
-		var fill = document.getElementById("fill");
-		if (filesTotal > 0 && filesNeeded >= 0) {
-			fill.className = "fill";
-			fill.style.width = Math.min(100, Math.round(Math.max(0, filesTotal - filesNeeded) * 100 / filesTotal)) + "%";
-		} else {
-			fill.className = "fill wait";
-			fill.style.width = "";
-		}
-	}
-
-	window.GameDetails = function () { tick(); };
-	window.SetFilesTotal = function (total) { filesTotal = +total || 0; renderFill(); tick(); };
-	window.SetFilesNeeded = function (needed) { filesNeeded = +needed || 0; renderFill(); tick(); };
-	window.DownloadingFile = function () { tick(); };
-	window.SetStatusChanged = function () { tick(); };
+	window.GameDetails = tick;
+	window.SetFilesTotal = tick;
+	window.SetFilesNeeded = tick;
+	window.DownloadingFile = tick;
+	window.SetStatusChanged = tick;
 
 	prefetch(0);
 	show(0);
@@ -110,18 +86,10 @@
 	var shotM = /[?&]shot=(\d)/.exec(location.search);
 	if (shotM) {
 		var st = document.createElement("style");
-		st.innerHTML = "*{-webkit-transition:none!important;transition:none!important;-webkit-animation:none!important;animation:none!important}";
+		st.innerHTML = "*{-webkit-transition:none!important;transition:none!important}";
 		document.head.appendChild(st);
 		SLIDE_MS = 1e9;
 		show(+shotM[1]);
-		SetFilesTotal(1240); SetFilesNeeded(471);
-	}
-	if (/[?&]demo=1/.test(location.search)) {
-		var dNeed = 1240;
-		setTimeout(function () {
-			SetFilesTotal(1240);
-			setInterval(function () { dNeed = Math.max(0, dNeed - 37); SetFilesNeeded(dNeed); }, 700);
-		}, 1500);
 	}
 </script>
 </body>
