@@ -5,8 +5,10 @@
 <title>MAGIC REPUBLIC</title>
 <!--
 	Экран загрузки (sv_loadingurl), новогодняя версия 28.11.2026.
-	Решение владельца: картинки в исходном качестве, поверх них ничего нет (без текста и без полоски снизу).
-	Есть только смена слайдов.
+	Решение владельца: картинки в исходном качестве, без текста и без полоски снизу. Есть смена слайдов.
+	02.12 владелец: снежинка-спиннер с кольцом слева сверху на всех слайдах, как в «Подготовке к высадке»
+	(центр 128,128 в макете 1920x1080, снежинка 84, кольцо 124). Кольцо показывает скачивание файлов.
+	Значки: _build_preload_spinner.py (готовые размеры, берётся ближайший не меньше нужного).
 	Картинки: _build_ny_slides.py (копия исходников без пересжатия). Прошлая версия: ../index.html (корень, лор-слайды прода).
 	Совместимость: ES5, абсолютная вёрстка, -webkit- (движок GMod старый).
 	Проверка без игры: index.html?shot=0..3 (кадр без анимаций).
@@ -22,6 +24,21 @@
 		-webkit-transition: opacity 1.4s ease; transition: opacity 1.4s ease;
 	}
 	.slide.on { opacity: 1; z-index: 1; }
+
+	#spin { position: absolute; left: 0; top: 0; z-index: 5; }
+	#spin img, #spin canvas { position: absolute; left: 0; top: 0; }
+	#flake {
+		-webkit-animation: cwrpSpin 9s linear infinite; animation: cwrpSpin 9s linear infinite;
+	}
+	#glow {
+		opacity: 0.18;
+		-webkit-animation: cwrpSpin 9s linear infinite, cwrpBreathe 3.9s ease-in-out infinite;
+		animation: cwrpSpin 9s linear infinite, cwrpBreathe 3.9s ease-in-out infinite;
+	}
+	@-webkit-keyframes cwrpSpin { from { -webkit-transform: rotate(0deg); } to { -webkit-transform: rotate(-360deg); } }
+	@keyframes cwrpSpin { from { transform: rotate(0deg); } to { transform: rotate(-360deg); } }
+	@-webkit-keyframes cwrpBreathe { 0%, 100% { opacity: 0.10; } 50% { opacity: 0.18; } }
+	@keyframes cwrpBreathe { 0%, 100% { opacity: 0.10; } 50% { opacity: 0.18; } }
 </style>
 </head>
 <body>
@@ -30,6 +47,12 @@
 	<div class="slide" data-src="img/snowball.jpg?v=ny2"></div>
 	<div class="slide" data-src="img/snowman.jpg?v=ny2"></div>
 	<div class="slide" data-src="img/chimney.jpg?v=ny2"></div>
+
+	<div id="spin">
+		<canvas id="ring"></canvas>
+		<img id="glow" src="img/snowflake_glow.png?v=s1" alt="">
+		<img id="flake" alt="">
+	</div>
 
 <script>
 	/* GMod loadingurl: setInterval часто спит, поэтому крутим ещё и из колбэков движка. */
@@ -71,17 +94,78 @@
 			var next = wrap(current + 1, slides.length);
 			if (ready[next]) show(next); else prefetch(next);
 		}
+		drawRing();
 	}
 
+	/* Спиннер: размеры как в игре, текстура ближайшего размера не меньше нужного */
+	var FLAKE_SIZES = [96, 128, 192, 256];
+	var filesTotal = 0, filesNeeded = 0, shown = 0, ringPx = 0, ratio = 1;
+	var ringEl = document.getElementById("ring");
+
+	function place(el, cx, cy, size) {
+		el.style.left = Math.round(cx - size / 2) + "px"; el.style.top = Math.round(cy - size / 2) + "px";
+		el.style.width = size + "px"; el.style.height = size + "px";
+	}
+
+	function layout() {
+		var w = window.innerWidth || 1920, h = window.innerHeight || 1080;
+		var s = Math.min(w / 1920, h / 1080);
+		var cx = Math.round(128 * s), cy = Math.round(128 * s);
+		var flake = Math.round(84 * s), glow = Math.round(168 * s);
+		ringPx = Math.round(124 * s);
+		ratio = window.devicePixelRatio || 1;
+		var need = flake * ratio, pick = FLAKE_SIZES[FLAKE_SIZES.length - 1];
+		for (var i = 0; i < FLAKE_SIZES.length; i++) { if (FLAKE_SIZES[i] >= need) { pick = FLAKE_SIZES[i]; break; } }
+		var fl = document.getElementById("flake");
+		var src = "img/snowflake_" + pick + ".png?v=s1";
+		if (fl.getAttribute("src") !== src) fl.setAttribute("src", src);
+		place(fl, cx, cy, flake);
+		place(document.getElementById("glow"), cx, cy, glow);
+		place(ringEl, cx, cy, ringPx);
+		ringEl.width = Math.round(ringPx * ratio); ringEl.height = Math.round(ringPx * ratio);
+		drawRing();
+	}
+
+	function progress() {
+		if (filesTotal <= 0) return 0;
+		return Math.max(0, Math.min(1, (filesTotal - filesNeeded) / filesTotal));
+	}
+
+	function drawRing() {
+		if (!ringEl.getContext) return;
+		var ctx = ringEl.getContext("2d"), S = ringEl.width;
+		if (!S) return;
+		var target = progress();
+		shown = shown + (target - shown) * 0.35;
+		if (Math.abs(target - shown) < 0.002) shown = target;
+		var lw = Math.max(2, S * 3 / 128), r = S / 2 - lw / 2 - 1, c = S / 2;
+		ctx.clearRect(0, 0, S, S);
+		/* тёмная подложка внутри кольца: на пёстрых слайдах белая снежинка иначе теряется */
+		ctx.beginPath(); ctx.arc(c, c, r - lw / 2, 0, Math.PI * 2);
+		ctx.fillStyle = "rgba(5,8,12,0.42)"; ctx.fill();
+		ctx.lineWidth = lw;
+		ctx.beginPath(); ctx.arc(c, c, r, 0, Math.PI * 2);
+		ctx.strokeStyle = "rgba(244,243,240,0.18)"; ctx.stroke();
+		if (shown > 0.002) {
+			ctx.beginPath(); ctx.lineCap = "round";
+			ctx.arc(c, c, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * shown);
+			ctx.strokeStyle = "#FF7A00"; ctx.stroke();
+		}
+	}
+
+	window.onresize = layout;
+
 	window.GameDetails = tick;
-	window.SetFilesTotal = tick;
-	window.SetFilesNeeded = tick;
+	window.SetFilesTotal = function (n) { filesTotal = +n || 0; tick(); };
+	window.SetFilesNeeded = function (n) { filesNeeded = +n || 0; tick(); };
 	window.DownloadingFile = tick;
 	window.SetStatusChanged = tick;
 
+	layout();
 	prefetch(0);
 	show(0);
 	setInterval(tick, 1000);
+	setInterval(drawRing, 50);
 
 	var shotM = /[?&]shot=(\d)/.exec(location.search);
 	if (shotM) {
@@ -89,6 +173,7 @@
 		st.innerHTML = "*{-webkit-transition:none!important;transition:none!important}";
 		document.head.appendChild(st);
 		SLIDE_MS = 1e9;
+		filesTotal = 100; filesNeeded = 35; shown = 0.65; drawRing();
 		show(+shotM[1]);
 	}
 </script>
